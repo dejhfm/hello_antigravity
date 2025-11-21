@@ -3,8 +3,8 @@ const ctx = canvas.getContext('2d');
 
 let width, height;
 let stars = [];
-const numStars = 800;
-const speed = 0.05; // Base speed factor
+const numStars = 200; // Reduced count for a cleaner look
+const mouse = { x: null, y: null, radius: 150 }; // Mouse interaction radius
 
 // Resize handling
 function resize() {
@@ -12,83 +12,107 @@ function resize() {
     height = window.innerHeight;
     canvas.width = width;
     canvas.height = height;
-    // Re-center stars if needed, but for this effect, we just let them flow
+    initStars(); // Re-initialize to fill new space
 }
 
 window.addEventListener('resize', resize);
-resize();
+window.addEventListener('mousemove', (event) => {
+    mouse.x = event.x;
+    mouse.y = event.y;
+});
+
+// Clear mouse position when leaving window to stop interaction
+window.addEventListener('mouseout', () => {
+    mouse.x = null;
+    mouse.y = null;
+});
 
 // Star class
 class Star {
-    constructor() {
-        this.reset();
-    }
-
-    reset() {
-        this.x = (Math.random() - 0.5) * width * 2; // Spread wider than screen
-        this.y = (Math.random() - 0.5) * height * 2;
-        this.z = Math.random() * width; // Depth
-        this.pz = this.z; // Previous z for trail effect
-    }
-
-    update() {
-        this.z -= speed * 200; // Move closer
-
-        if (this.z <= 0) {
-            this.reset();
-            this.z = width;
-            this.pz = this.z;
-        }
+    constructor(x, y, vx, vy, size, color) {
+        this.x = x;
+        this.y = y;
+        this.vx = vx;
+        this.vy = vy;
+        this.size = size;
+        this.baseX = x; // Remember original position if we wanted to return, but here we drift
+        this.baseY = y;
+        this.density = (Math.random() * 30) + 1;
+        this.color = color;
     }
 
     draw() {
-        // Perspective projection
-        const x = (this.x / this.z) * width + width / 2;
-        const y = (this.y / this.z) * height + height / 2;
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+        ctx.fillStyle = this.color;
+        ctx.fill();
+    }
 
-        const size = (1 - this.z / width) * 3; // Stars get bigger as they get closer
+    update() {
+        // Normal movement
+        this.x += this.vx;
+        this.y += this.vy;
 
-        // Trail effect (optional, but looks cool)
-        const px = (this.x / this.pz) * width + width / 2;
-        const py = (this.y / this.pz) * height + height / 2;
+        // Mouse interaction
+        if (mouse.x != null) {
+            let dx = mouse.x - this.x;
+            let dy = mouse.y - this.y;
+            let distance = Math.sqrt(dx * dx + dy * dy);
 
-        this.pz = this.z;
+            if (distance < mouse.radius) {
+                const forceDirectionX = dx / distance;
+                const forceDirectionY = dy / distance;
+                const maxDistance = mouse.radius;
+                const force = (maxDistance - distance) / maxDistance;
+                const directionX = forceDirectionX * force * this.density;
+                const directionY = forceDirectionY * force * this.density;
 
-        if (x >= 0 && x <= width && y >= 0 && y <= height) {
-            const alpha = (1 - this.z / width);
-            ctx.beginPath();
-            ctx.strokeStyle = `rgba(255, 255, 255, ${alpha})`;
-            ctx.lineWidth = size;
-            ctx.moveTo(px, py);
-            ctx.lineTo(x, y);
-            ctx.stroke();
-
-            // Draw the head of the star
-            ctx.beginPath();
-            ctx.fillStyle = `rgba(255, 255, 255, ${alpha})`;
-            ctx.arc(x, y, size / 2, 0, Math.PI * 2);
-            ctx.fill();
+                this.x -= directionX;
+                this.y -= directionY;
+            }
         }
+
+        // Screen wrap
+        if (this.x < 0) this.x = width;
+        if (this.x > width) this.x = 0;
+        if (this.y < 0) this.y = height;
+        if (this.y > height) this.y = 0;
     }
 }
 
-// Initialize stars
-for (let i = 0; i < numStars; i++) {
-    stars.push(new Star());
+function initStars() {
+    stars = [];
+    for (let i = 0; i < numStars; i++) {
+        let size = Math.random() * 2;
+        let x = Math.random() * width;
+        let y = Math.random() * height;
+        let vx = (Math.random() - 0.5) * 0.5; // Slow drift velocity
+        let vy = (Math.random() - 0.5) * 0.5;
+        let color = 'rgba(255, 255, 255, ' + (Math.random() * 0.5 + 0.5) + ')';
+        stars.push(new Star(x, y, vx, vy, size, color));
+    }
 }
 
 // Animation loop
 function animate() {
-    // Clear with a slight fade for trails (optional, but we're doing manual trails)
-    ctx.fillStyle = 'rgba(0, 0, 0, 1)';
-    ctx.fillRect(0, 0, width, height);
+    ctx.clearRect(0, 0, width, height);
+
+    // Optional: Draw background if not set in CSS, but CSS handles it.
+    // ctx.fillStyle = 'black';
+    // ctx.fillRect(0,0, width, height);
 
     stars.forEach(star => {
-        star.update();
         star.draw();
+        star.update();
     });
 
     requestAnimationFrame(animate);
 }
 
+// Initial setup
+width = window.innerWidth;
+height = window.innerHeight;
+canvas.width = width;
+canvas.height = height;
+initStars();
 animate();
